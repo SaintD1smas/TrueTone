@@ -81,10 +81,11 @@ I2C frame. Verify against hardware before building on any claim here.
 
 ## Install and control
 
-**This is built for one specific pairing** — a MacBook Air M3 and a USB-C Xiaomi
+**This was built against one pairing** — a MacBook Air M3 and a USB-C Xiaomi
 Mi Monitor — and it reads that panel's own EDID primaries to get the colour
-right. It will run against other DDC-capable monitors, but the tuning and the
-hazard notes above are about this hardware. Read the hazards first.
+right. A second pairing is in daily use (see above), and it should run against
+other DDC-capable monitors, but the tuning and the hazard notes are about the
+author's hardware. Read the hazards first.
 
 Requirements:
 
@@ -136,9 +137,10 @@ A menu-bar manager (Ice) is the durable fix.
 
 ```
 TrueTone                              [switch]
-external display
+<display name>                              the panel's own name, from macOS
 ⚠︎ <problem>                          (only when unhealthy)
-light 4400 K  →  screen 6100 K
+▲ Room light          4400 K                where the room is on the scale
+▮ Screen              6100 K                where we've put the screen
 [■■■■▁▁▁▁▁]  warm↔cool scale, ▲ = room, ▮ = screen
 190 lx · brightness 63 %
 Color
@@ -147,7 +149,7 @@ Color
   Warmer ———●——— Cooler               end labels, centred on the 0 knob
 Brightness
   ✓ Match MacBook                     backlight follows F1/F2 over DDC
-  Mi brightness  63 %                 manual level (disabled while matching)
+  <display> brightness  63 %           manual level (disabled while matching)
   Reset brightness match              only once calibrated
 App
   ✓ Start at login
@@ -157,6 +159,11 @@ Quit
 
 Custom rows must use `kMenuTextInset` (21 pt) so they line up with native items,
 which indent past the checkmark column.
+
+The two labels that name hardware are read at runtime: the header carries the
+display's `localizedName`, and the manual brightness slider is named after the
+same panel (`DisplayNaming`) — generic suffixes like "Monitor" are trimmed,
+and an unknown or overly long name falls back to "Display brightness".
 
 ---
 
@@ -176,6 +183,7 @@ trailed the keys at 0.5 s; it only reads the built-in level, which is cheap).
 | `DDCBrightness` | backlight over DDC, via `m1ddc`; locking, rate limits, timeout |
 | `MenuBarController` | the loop, the menu, health |
 | `LoginItem`, `HotKey`, `Settings` | small support pieces |
+| `DisplayNaming` | the panel's own name, for the two labels that use it |
 | `Sources/ttprobe`, `Sources/ddcprobe` | hardware probes, dev tools — keep |
 
 ### Colour
@@ -288,8 +296,8 @@ If you add anything that reads the panel, follow the same pattern.
 ## Tests
 
 `swift test` — pure maths only (`WhitePointModel`, `PanelProfile`,
-`BrightnessMap`), no hardware. The point is regression cover: the colour path
-shipped wrong **twice, silently**, and both failures are pinned.
+`BrightnessMap`, `DisplayNaming`), no hardware. The point is regression cover:
+the colour path shipped wrong **twice, silently**, and both failures are pinned.
 `warmRoomWarmsTheScreenButOnlyPartway` catches the over-aggressive curve;
 `wideGamutPanelNeedsLessCutThanSRGBMath` catches sRGB maths on this panel.
 
@@ -303,7 +311,9 @@ anything you change in the maths.
 **Verified on hardware:** DDC backlight (built-in 62.5 % → Mi 63), panel-primary
 gains (B 0.958 → 0.974), lock cooperation (write skipped while held, applied on
 release), late-resolution recovery (`origLum` — → 58), menu layout and English
-strings, 32 tests.
+strings, 36 tests. Also, on the second pairing (P27u-20 over USB-C, macOS
+26.2.1): colour adaptation, DDC backlight, and the menu naming the panel from
+macOS rather than from a constant.
 
 **Written but never exercised:** the health/warning states (would need unplugging
 the monitor or removing m1ddc), the sleep/wake re-resolution paths, sensor
