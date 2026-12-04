@@ -508,8 +508,8 @@ final class MenuBarController: NSObject {
         guard ttActive else {
             if display.isTinted { display.restore() }
             scale.update(ambientK: reading?.cct, screenK: nil,
-                         detail: health.message ?? "adaptation off",
-                         caption: isEnabled ? "waiting for data" : "off")
+                         roomNote: isEnabled ? "waiting for data" : "off",
+                         detail: health.message ?? "adaptation off")
             return
         }
 
@@ -528,10 +528,8 @@ final class MenuBarController: NSObject {
             let usable = model.isReadingUsable(lux: rd.lux, ambientCCT: rd.cct)
             scale.update(ambientK: usable ? rd.cct : nil,
                          screenK: model.displayCCT,
-                         detail: detail,
-                         caption: usable
-                            ? String(format: "light %.0f K  →  screen %.0f K", rd.cct, model.displayCCT)
-                            : String(format: "too dark  ·  screen %.0f K", model.displayCCT))
+                         roomNote: "too dark",
+                         detail: detail)
         }
 
         log(String(format: "tt=on  mi-lum=%@  gains %.3f/%.3f/%.3f",
