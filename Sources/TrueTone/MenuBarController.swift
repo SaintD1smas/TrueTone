@@ -50,7 +50,8 @@ final class MenuBarController: NSObject {
                                  ends: ("Warmer", "Cooler"), bipolar: true) { k in
         k == 0 ? "0" : (k < 0 ? "warmer \(-k) K" : "cooler \(k) K")
     }
-    private let brightness = SliderRow(title: "Mi brightness", min: 0, max: 100) { "\($0) %" }
+    private let brightness = SliderRow(title: DisplayNaming.brightnessTitle(for: nil),
+                                       min: 0, max: 100) { "\($0) %" }
 
     // menu items
     private let problem = ProblemView()
@@ -155,7 +156,7 @@ final class MenuBarController: NSObject {
         menu.addItem(.sectionHeader(title: "Brightness"))
         brightnessToggle.target = self
         brightnessToggle.action = #selector(toggleBrightnessSync)
-        brightnessToggle.toolTip = "The Mi's backlight follows the MacBook's brightness keys, over DDC"
+        brightnessToggle.toolTip = "The monitor's backlight follows the MacBook's brightness keys, over DDC"
         menu.addItem(brightnessToggle)
         menu.addItem(hosting(brightness))
 
@@ -279,6 +280,7 @@ final class MenuBarController: NSObject {
     /// be re-runnable — doing it once at init left the colour math on the sRGB
     /// fallback and brightness sync dead after every reboot.
     private func resolvePanel() {
+        namePanel()
         if let profile = PanelProfile.forExternalDisplay() {
             model.panel = profile
             model.nativeCCT = profile.nativeCCT
@@ -296,6 +298,15 @@ final class MenuBarController: NSObject {
                             self.model.nativeCCT,
                             DDCBrightness.isAvailable ? "ok" : "none", level))
         }
+    }
+
+    /// Say which monitor this is, rather than which monitor the author had. Both
+    /// labels are re-derived here because they follow the display, which can
+    /// arrive late and can be replaced.
+    private func namePanel() {
+        let name = DisplayNaming.externalDisplayName()
+        header.set(subtitle: name ?? DisplayNaming.genericSubtitle)
+        brightness.setTitle(DisplayNaming.brightnessTitle(for: name))
     }
 
     private func setTrim(_ k: Int) {
@@ -508,8 +519,8 @@ final class MenuBarController: NSObject {
         guard ttActive else {
             if display.isTinted { display.restore() }
             scale.update(ambientK: reading?.cct, screenK: nil,
-                         detail: health.message ?? "adaptation off",
-                         caption: isEnabled ? "waiting for data" : "off")
+                         roomNote: isEnabled ? "waiting for data" : "off",
+                         detail: health.message ?? "adaptation off")
             return
         }
 
@@ -528,10 +539,8 @@ final class MenuBarController: NSObject {
             let usable = model.isReadingUsable(lux: rd.lux, ambientCCT: rd.cct)
             scale.update(ambientK: usable ? rd.cct : nil,
                          screenK: model.displayCCT,
-                         detail: detail,
-                         caption: usable
-                            ? String(format: "light %.0f K  →  screen %.0f K", rd.cct, model.displayCCT)
-                            : String(format: "too dark  ·  screen %.0f K", model.displayCCT))
+                         roomNote: "too dark",
+                         detail: detail)
         }
 
         log(String(format: "tt=on  mi-lum=%@  gains %.3f/%.3f/%.3f",
