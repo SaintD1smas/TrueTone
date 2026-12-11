@@ -74,32 +74,142 @@ final class ProblemView: NSView {
     }
 }
 
+/// The two things the warm↔cool scale points at. One description of the shapes,
+/// used by the bar and by the legend rows above it, so the two can't drift apart.
+enum ScaleMarker {
+    /// Where the room light is, as a notch under the bar.
+    case roomLight
+    /// Where we've put the screen, as a pill on it.
+    case screen
+
+    /// Marker on the scale itself.
+    func draw(atX centre: CGFloat, onBar bar: NSRect) {
+        switch self {
+        case .roomLight:
+            let tri = NSBezierPath()
+            tri.move(to: NSPoint(x: centre, y: bar.minY - 1))
+            tri.line(to: NSPoint(x: centre - 4, y: bar.minY - 7))
+            tri.line(to: NSPoint(x: centre + 4, y: bar.minY - 7))
+            tri.close()
+            NSColor.secondaryLabelColor.setFill()
+            tri.fill()
+        case .screen:
+            let knob = NSRect(x: centre - 3, y: bar.minY - 3,
+                              width: 6, height: bar.height + 6)
+            let pill = NSBezierPath(roundedRect: knob, xRadius: 3, yRadius: 3)
+            NSColor.labelColor.setFill()
+            pill.fill()
+            NSColor.windowBackgroundColor.setStroke()
+            pill.lineWidth = 1.5
+            pill.stroke()
+        }
+    }
+
+    /// The same shape at legend size, leading the row that names it — the way it
+    /// leads its position on the bar below.
+    func drawGlyph(in rect: NSRect, active: Bool) {
+        let ink: NSColor = active ? .secondaryLabelColor : .tertiaryLabelColor
+        switch self {
+        case .roomLight:
+            let tri = NSBezierPath()
+            tri.move(to: NSPoint(x: rect.midX, y: rect.maxY - 1))
+            tri.line(to: NSPoint(x: rect.midX - 4.5, y: rect.maxY - 9))
+            tri.line(to: NSPoint(x: rect.midX + 4.5, y: rect.maxY - 9))
+            tri.close()
+            ink.setFill()
+            tri.fill()
+        case .screen:
+            let pillRect = NSRect(x: rect.midX - 3, y: rect.minY + 2, width: 6, height: rect.height - 4)
+            let pill = NSBezierPath(roundedRect: pillRect, xRadius: 3, yRadius: 3)
+            (active ? NSColor.labelColor : ink).setFill()
+            pill.fill()
+        }
+    }
+}
+
+/// A legend marker at row size, dimmed when its reading is missing.
+@MainActor
+final class MarkerGlyphView: NSView {
+    private let marker: ScaleMarker
+    var isActive = true { didSet { needsDisplay = true } }
+
+    init(_ marker: ScaleMarker) {
+        self.marker = marker
+        super.init(frame: .zero)
+    }
+    required init?(coder: NSCoder) { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        marker.drawGlyph(in: bounds.insetBy(dx: 0.5, dy: 0.5), active: isActive)
+    }
+}
+
 /// Warm↔cool scale showing where the room light is and where we've put the
 /// screen. Replaces a swatch that was invisible whenever the tint was subtle.
+///
+/// Each marker gets a row above the bar that names it, wears the same shape, and
+/// carries its own Kelvin value — a triangle and a pill with nothing but a
+/// "light → screen" caption above them did not explain themselves.
 @MainActor
 final class ScaleView: NSView {
-    private let caption = NSTextField(labelWithString: "")
+    private let roomGlyph = MarkerGlyphView(.roomLight)
+    private let roomValue = NSTextField(labelWithString: "—")
+    private let screenGlyph = MarkerGlyphView(.screen)
+    private let screenValue = NSTextField(labelWithString: "—")
     private let detail = NSTextField(labelWithString: "")
     private var ambient: Double?
     private var screen: Double?
 
-    private let barRect = NSRect(x: kMenuTextInset, y: 34, width: kMenuWidth - 2 * kMenuTextInset, height: 8)
+    private let barRect = NSRect(x: kMenuTextInset, y: 40,
+                                 width: kMenuWidth - 2 * kMenuTextInset, height: 8)
 
     init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: kMenuWidth, height: 82))
-        caption.font = .systemFont(ofSize: 12)
-        caption.frame = NSRect(x: kMenuTextInset, y: 60, width: kMenuWidth - 2 * kMenuTextInset, height: 16)
+        super.init(frame: NSRect(x: 0, y: 0, width: kMenuWidth, height: 106))
+        let roomLabel = Self.layout(row: roomGlyph, named: "Room light", value: roomValue, at: 84)
+        let screenLabel = Self.layout(row: screenGlyph, named: "Screen", value: screenValue, at: 62)
+        for sub in [roomGlyph, roomValue, roomLabel, screenGlyph, screenValue, screenLabel] {
+            addSubview(sub)
+        }
+
         detail.font = .systemFont(ofSize: 11)
         detail.textColor = .secondaryLabelColor
-        detail.frame = NSRect(x: kMenuTextInset, y: 4, width: kMenuWidth - 2 * kMenuTextInset, height: 14)
-        addSubview(caption); addSubview(detail)
+        detail.frame = NSRect(x: kMenuTextInset, y: 4,
+                              width: kMenuWidth - 2 * kMenuTextInset, height: 14)
+        addSubview(detail)
     }
     required init?(coder: NSCoder) { nil }
 
-    func update(ambientK: Double?, screenK: Double?, detail text: String, caption capt: String) {
+    private static func layout(row glyph: MarkerGlyphView, named caption: String,
+                               value: NSTextField, at y: CGFloat) -> NSTextField {
+        // The marker leads the row, the way it sits on the bar.
+        let valueWidth: CGFloat = 64
+        let valueX = kMenuWidth - kMenuTextInset - valueWidth
+        glyph.frame = NSRect(x: kMenuTextInset, y: y + 1, width: 14, height: 15)
+        let label = NSTextField(labelWithString: caption)
+        label.font = .systemFont(ofSize: 12)
+        label.frame = NSRect(x: glyph.frame.maxX + 2, y: y,
+                             width: valueX - glyph.frame.maxX - 8, height: 16)
+        value.font = .systemFont(ofSize: 12)
+        value.textColor = .secondaryLabelColor
+        value.alignment = .right
+        value.frame = NSRect(x: valueX, y: y, width: valueWidth, height: 16)
+        return label
+    }
+
+    /// `roomNote` stands in for the room-light value when the sensor has nothing
+    /// usable to report — "too dark" explains the missing triangle, where a blank
+    /// row just looked broken.
+    func update(ambientK: Double?, screenK: Double?, roomNote: String?, detail text: String) {
         ambient = ambientK
         screen = screenK
-        caption.stringValue = capt
+        let hasRoom = ambientK != nil
+        roomGlyph.isActive = hasRoom
+        roomValue.stringValue = ambientK.map { String(format: "%.0f K", $0) }
+            ?? roomNote ?? "—"
+        roomValue.textColor = hasRoom ? .secondaryLabelColor : .tertiaryLabelColor
+        screenGlyph.isActive = screenK != nil
+        screenValue.stringValue = screenK.map { String(format: "%.0f K", $0) } ?? "—"
+        screenValue.textColor = screenK == nil ? .tertiaryLabelColor : .secondaryLabelColor
         detail.stringValue = text
         needsDisplay = true
     }
@@ -125,28 +235,8 @@ final class ScaleView: NSView {
         path.lineWidth = 0.5
         path.stroke()
 
-        // room light: a small notch under the bar
-        if let a = ambient {
-            let cx = x(for: a)
-            let tri = NSBezierPath()
-            tri.move(to: NSPoint(x: cx, y: barRect.minY - 1))
-            tri.line(to: NSPoint(x: cx - 4, y: barRect.minY - 7))
-            tri.line(to: NSPoint(x: cx + 4, y: barRect.minY - 7))
-            tri.close()
-            NSColor.secondaryLabelColor.setFill()
-            tri.fill()
-        }
-        // screen: a solid pill sitting on the bar
-        if let s = screen {
-            let cx = x(for: s)
-            let knob = NSRect(x: cx - 3, y: barRect.minY - 3, width: 6, height: barRect.height + 6)
-            let p = NSBezierPath(roundedRect: knob, xRadius: 3, yRadius: 3)
-            NSColor.labelColor.setFill()
-            p.fill()
-            NSColor.windowBackgroundColor.setStroke()
-            p.lineWidth = 1.5
-            p.stroke()
-        }
+        if let a = ambient { ScaleMarker.roomLight.draw(atX: x(for: a), onBar: barRect) }
+        if let s = screen { ScaleMarker.screen.draw(atX: x(for: s), onBar: barRect) }
     }
 }
 
@@ -235,6 +325,12 @@ final class SliderRow: NSView {
         slider.isEnabled = on
         caption.textColor = on ? .labelColor : .tertiaryLabelColor
         value.textColor = on ? .secondaryLabelColor : .tertiaryLabelColor
+    }
+    /// Rows are labelled after the panel is known, which can happen later than
+    /// the menu is built — the display may still be waking up.
+    func setTitle(_ title: String) {
+        caption.stringValue = title
+        slider.setAccessibilityLabel(title)
     }
     @objc private func changed() {
         let v = snapped(slider.doubleValue)
