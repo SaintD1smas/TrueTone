@@ -160,6 +160,12 @@ Quit
 Custom rows must use `kMenuTextInset` (21 pt) so they line up with native items,
 which indent past the checkmark column.
 
+Both markers are always drawn once there is a reading. In a dark room the sensor
+reports a couple of hundred Kelvin, which is not a colour of anything — the ▲
+notch stays on the scale, muted and clamped to the warm end, and only the number
+beside it gives way to "too dark". Hiding the notch instead emptied the warm end
+of the scale at exactly the moment the room was at it.
+
 The two labels that name hardware are read at runtime: the header carries the
 display's `localizedName`, and the manual brightness slider is named after the
 same panel (`DisplayNaming`) — generic suffixes like "Monitor" are trimmed,

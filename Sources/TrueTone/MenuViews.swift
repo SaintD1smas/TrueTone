@@ -83,7 +83,12 @@ enum ScaleMarker {
     case screen
 
     /// Marker on the scale itself.
-    func draw(atX centre: CGFloat, onBar bar: NSRect) {
+    ///
+    /// `trusted` is false when the value behind the notch is not a colour
+    /// measurement — a dark room, where the sensor reports noise. The notch is
+    /// still drawn, muted: hiding it dropped the scale's warm-end anchor exactly
+    /// when the room was at that end, and left the bar looking half-populated.
+    func draw(atX centre: CGFloat, onBar bar: NSRect, trusted: Bool = true) {
         switch self {
         case .roomLight:
             let tri = NSBezierPath()
@@ -91,7 +96,7 @@ enum ScaleMarker {
             tri.line(to: NSPoint(x: centre - 4, y: bar.minY - 7))
             tri.line(to: NSPoint(x: centre + 4, y: bar.minY - 7))
             tri.close()
-            NSColor.secondaryLabelColor.setFill()
+            (trusted ? NSColor.secondaryLabelColor : .tertiaryLabelColor).setFill()
             tri.fill()
         case .screen:
             let knob = NSRect(x: centre - 3, y: bar.minY - 3,
@@ -158,6 +163,7 @@ final class ScaleView: NSView {
     private let screenValue = NSTextField(labelWithString: "—")
     private let detail = NSTextField(labelWithString: "")
     private var ambient: Double?
+    private var ambientTrusted = true
     private var screen: Double?
 
     private let barRect = NSRect(x: kMenuTextInset, y: 40,
@@ -197,16 +203,21 @@ final class ScaleView: NSView {
     }
 
     /// `roomNote` stands in for the room-light value when the sensor has nothing
-    /// usable to report — "too dark" explains the missing triangle, where a blank
-    /// row just looked broken.
-    func update(ambientK: Double?, screenK: Double?, roomNote: String?, detail text: String) {
+    /// usable to report — "too dark" explains the muted notch and the missing
+    /// Kelvin figure, where a blank row just looked broken.
+    func update(ambientK: Double?, screenK: Double?, roomNote: String?,
+                trusted: Bool = true, detail text: String) {
         ambient = ambientK
+        ambientTrusted = trusted
         screen = screenK
-        let hasRoom = ambientK != nil
-        roomGlyph.isActive = hasRoom
-        roomValue.stringValue = ambientK.map { String(format: "%.0f K", $0) }
-            ?? roomNote ?? "—"
-        roomValue.textColor = hasRoom ? .secondaryLabelColor : .tertiaryLabelColor
+        // The notch keeps pointing at the raw value even when it is not trusted —
+        // a dark room reads a few hundred Kelvin, which clamps it to the warm end,
+        // and that is where the room is. Only the figure beside it needs a
+        // measurement behind it.
+        let named = trusted ? ambientK : nil
+        roomGlyph.isActive = named != nil
+        roomValue.stringValue = named.map { String(format: "%.0f K", $0) } ?? roomNote ?? "—"
+        roomValue.textColor = named == nil ? .tertiaryLabelColor : .secondaryLabelColor
         screenGlyph.isActive = screenK != nil
         screenValue.stringValue = screenK.map { String(format: "%.0f K", $0) } ?? "—"
         screenValue.textColor = screenK == nil ? .tertiaryLabelColor : .secondaryLabelColor
@@ -235,7 +246,9 @@ final class ScaleView: NSView {
         path.lineWidth = 0.5
         path.stroke()
 
-        if let a = ambient { ScaleMarker.roomLight.draw(atX: x(for: a), onBar: barRect) }
+        if let a = ambient {
+            ScaleMarker.roomLight.draw(atX: x(for: a), onBar: barRect, trusted: ambientTrusted)
+        }
         if let s = screen { ScaleMarker.screen.draw(atX: x(for: s), onBar: barRect) }
     }
 }
