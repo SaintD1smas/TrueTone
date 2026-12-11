@@ -99,10 +99,49 @@ private func settled(lux: Double, cct: Double,
     return m
 }
 
-@Test func darkRoomSitsAtNativeWhite() {
-    // Below a few lux the sensor's CCT is garbage (it reads a few hundred K).
+@Test func darkRoomGoesToTheWarmestWhite() {
+    // Below a few lux the sensor's CCT is garbage (it reads a few hundred K), so
+    // there is no room colour to adapt toward. Native white is the harshest
+    // thing in a dark room, so the dark branch aims at the floor instead.
     let m = settled(lux: 1, cct: 200)
-    #expect(m.displayCCT ~= m.nativeCCT)
+    #expect(m.displayCCT ~= m.floorCCT)
+    #expect(m.displayCCT < m.nativeCCT - 1000)
+}
+
+@Test func aDarkRoomIsWarmerThanAnyLitOne() {
+    // Lit rooms are pulled toward their own colour, which only happens with
+    // light to spare: `dim` may well land cooler than `bright`. The dark branch
+    // is the one case that always outsits them both.
+    let dark = settled(lux: 1, cct: 200)
+    let dim = settled(lux: 30, cct: 4000)
+    let bright = settled(lux: 900, cct: 4000)
+    #expect(dark.displayCCT < dim.displayCCT)
+    #expect(dark.displayCCT < bright.displayCCT)
+}
+
+@Test func theDarkRoomWarmthObeysStrength() {
+    // Strength 0 means no adaptation at all, and that includes the dark branch.
+    let off = settled(lux: 0, cct: 200) { $0.intensity = 0 }
+    #expect(off.displayCCT ~= off.nativeCCT)
+
+    let half = settled(lux: 0, cct: 200) { $0.intensity = 0.5 }
+    #expect(half.displayCCT < half.nativeCCT)    // still warmer than native
+    #expect(half.displayCCT > half.floorCCT)     // but not all the way
+}
+
+@Test func theDarkRoomWarmthObeysTheTrim() {
+    let neutral = settled(lux: 1, cct: 200)
+    let warmer = settled(lux: 1, cct: 200) { $0.trimK = -500 }
+    #expect(warmer.displayCCT < neutral.displayCCT)
+    #expect(warmer.displayCCT >= 3500 - 1)       // still bounded
+}
+
+@Test func lampOnInADarkRoomMovesTheWhitePoint() {
+    // Leaving the dark branch must not strand the model: a lit reading has to
+    // pull the target back off the floor on its own.
+    var m = settled(lux: 1, cct: 200)
+    for _ in 0..<60 { m.update(lux: 300, ambientCCT: 4200, dt: 0.5) }
+    #expect(m.displayCCT > m.floorCCT + 300)
 }
 
 @Test func implausiblyWarmReadingIsIgnored() {

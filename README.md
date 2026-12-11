@@ -199,9 +199,17 @@ space, scaled by light level, exponentially smoothed. Defaults are deliberately
 gentle, like Apple: `maxAdapt 0.45`, `baseFrac 0.10`, `luxHigh 800` (full
 strength only in bright light), `floor 4300 K`, `tau 6 s`.
 
-`WhitePointModel.isReadingUsable` gates on **lux ≥ 4 and CCT ≥ 2500 K**; below
-that the model parks at the native white point and the menu says "too dark": the sensor's colour output is meaningless in the dark
-(it reads ~200 K) and adapting to it turned the screen orange.
+`WhitePointModel.isReadingUsable` gates on **lux ≥ 4 and CCT ≥ 2500 K**: the
+sensor's colour output is meaningless in the dark (it reads ~200 K) and adapting
+to it turned the screen orange. That gate governs *colour only* — a rejected
+reading leaves the curve at native white, and the **dark branch** then takes
+over: below 4 lux the target is the floor, 4300 K, the warmest the model allows,
+easing back out to the ordinary curve by 40 lux, scaled by Strength and by the
+trim. Apple stops adapting when it has nothing to adapt to; here the darkest room
+is exactly when the screen should be warmest, because a 6500 K panel half a metre
+from your face is the brightest thing in it. The menu still says "too dark" where
+the ambient CCT would be — there is no honest number to show — but the screen
+marker now sits at the warm end of the bar instead of the middle.
 
 Gains are computed in the panel's **own primaries**, read from EDID — not sRGB.
 This monitor is wide-gamut (green at 0.2568 / 0.6748 against sRGB's 0.300 /
