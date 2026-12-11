@@ -518,8 +518,10 @@ final class MenuBarController: NSObject {
 
         guard ttActive else {
             if display.isTinted { display.restore() }
+            let roomTrusted = reading.map { model.isReadingUsable(lux: $0.lux, ambientCCT: $0.cct) } ?? false
             scale.update(ambientK: reading?.cct, screenK: nil,
                          roomNote: isEnabled ? "waiting for data" : "off",
+                         trusted: roomTrusted,
                          detail: health.message ?? "adaptation off")
             return
         }
@@ -536,10 +538,12 @@ final class MenuBarController: NSObject {
             if let lum = miLuminance { detail += String(format: "   ·   brightness %d %%", lum) }
             // In the dark the sensor's colour reading is nonsense (a few hundred
             // Kelvin) — say so rather than printing it as if it meant something.
+            // The notch still points at it, muted, and clamps to the warm end.
             let usable = model.isReadingUsable(lux: rd.lux, ambientCCT: rd.cct)
-            scale.update(ambientK: usable ? rd.cct : nil,
+            scale.update(ambientK: rd.cct,
                          screenK: model.displayCCT,
                          roomNote: "too dark",
+                         trusted: usable,
                          detail: detail)
         }
 
