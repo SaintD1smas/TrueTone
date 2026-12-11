@@ -4,6 +4,10 @@ import Foundation
 /// True Tone does: a *partial* shift of the display white point from its native
 /// D65 toward the colour of the room, stronger in bright light, gentle and
 /// time-smoothed so the screen never visibly jumps.
+///
+/// One place it leaves True Tone behind: in a dark room, where the sensor has no
+/// usable colour to offer, it goes to the warmest white it allows rather than
+/// back to native. A glance at a 6500 K screen in the dark is what hurts.
 struct WhitePointModel {
 
     // Tunables. Apple's True Tone is subtle: it moves the white point only a
@@ -18,6 +22,8 @@ struct WhitePointModel {
     var ceilCCT: Double = 6900
     var luxLow: Double = 5                // below this: only baseFrac
     var luxHigh: Double = 800             // full lux term only in bright light
+    var darkLux: Double = 4               // at or below: the room is dark
+    var dimLux: Double = 40               // dark-room warmth has faded out by here
     var tau: Double = 6.0                 // smoothing time constant, seconds
     var deadbandMired: Double = 1.5       // ignore sub-threshold wobble
     var trimK: Double = 0                 // manual bias on the final target (Kelvin)
@@ -69,16 +75,27 @@ struct WhitePointModel {
     }
 
     private func targetMired(lux: Double, ambientCCT: Double) -> Double {
-        // Nothing trustworthy to adapt to — sit at the native white point.
-        if !isReadingUsable(lux: lux, ambientCCT: ambientCCT) { return 1_000_000 / nativeCCT }
-
-        let ambient = min(max(ambientCCT, 3500), 10_000)
-        let luxT = smoothstep(lux, luxLow, luxHigh)
-        let frac = min(max(intensity, 0), 1) * (baseFrac + (1 - baseFrac) * luxT) * maxAdapt
-
+        let strength = min(max(intensity, 0), 1)
         let mNative = 1_000_000 / nativeCCT
-        let mAmbient = 1_000_000 / ambient
-        let m = mNative + frac * (mAmbient - mNative)
+
+        // What the room's own colour asks for, when the sensor can be believed.
+        // When it cannot, there is nothing to adapt *to*: stay native here and
+        // let the dark term below decide.
+        var m = mNative
+        if isReadingUsable(lux: lux, ambientCCT: ambientCCT) {
+            let ambient = min(max(ambientCCT, 3500), 10_000)
+            let luxT = smoothstep(lux, luxLow, luxHigh)
+            let frac = strength * (baseFrac + (1 - baseFrac) * luxT) * maxAdapt
+            m += frac * (1_000_000 / ambient - mNative)
+        }
+
+        // Dark rooms get the other end of the scale. Below `darkLux` the colour
+        // reading is noise, but the eye still knows the room is dark, and native
+        // white is the harshest thing in it — so aim for the floor instead. The
+        // term fades out over `darkLux`…`dimLux` so a lamp switching on moves the
+        // white point smoothly rather than flipping between two targets.
+        let mDark = mNative + strength * (1_000_000 / floorCCT - mNative)
+        m += (1 - smoothstep(lux, darkLux, dimLux)) * (mDark - m)
 
         // auto clamp, then the manual trim (which may push a bit past it)
         var k = min(max(1_000_000 / m, floorCCT), ceilCCT)
